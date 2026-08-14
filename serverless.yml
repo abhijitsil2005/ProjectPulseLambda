@@ -1,0 +1,55 @@
+service: projectpulse-github-pr-sync
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  timeout: 60
+  memorySize: 512
+  environment:
+    DB_HOST: ${env:DB_HOST}
+    DB_PORT: ${env:DB_PORT, '5432'}
+    DB_NAME: ${env:DB_NAME}
+    DB_USER: ${env:DB_USER}
+    DB_PASSWORD: ${env:DB_PASSWORD}
+    DB_SSL: ${env:DB_SSL, 'true'}
+    GITHUB_API_BASE_URL: ${env:GITHUB_API_BASE_URL, ''}
+    GITHUB_FETCH_CONCURRENCY: ${env:GITHUB_FETCH_CONCURRENCY, '5'}
+    LOG_LEVEL: ${env:LOG_LEVEL, 'info'}
+  # Uncomment if the DB is inside a VPC (typical for RDS):
+  # vpc:
+  #   securityGroupIds:
+  #     - sg-xxxxxxxx
+  #   subnetIds:
+  #     - subnet-xxxxxxxx
+  #     - subnet-yyyyyyyy
+
+functions:
+  # On-demand HTTP trigger for the sync (manual invoke, or called by another
+  # ProjectPulse service) — Express app wrapped via serverless-http.
+  api:
+    handler: src/handlers/httpHandler.handler
+    events:
+      - httpApi: '*'
+
+  # Background job entry point. Wire up one or both event sources once the
+  # queue/schedule are ready:
+  #  - SQS: one message per {projectId, filters} sync request
+  #  - EventBridge schedule: periodic sweep across all active connections
+  syncJob:
+    handler: src/handlers/jobHandler.handler
+    timeout: 300
+    events:
+      # - sqs:
+      #     arn: ${env:PR_SYNC_QUEUE_ARN}
+      #     batchSize: 5
+      #     functionResponseType: ReportBatchItemFailures
+      - schedule:
+          rate: rate(1 hour)
+          enabled: false # flip on once connections are seeded and the DB is reachable
+          input:
+            detail:
+              windowHours: 1
