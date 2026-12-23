@@ -19,6 +19,11 @@ provider:
     GITHUB_API_BASE_URL: ${env:GITHUB_API_BASE_URL, ''}
     GITHUB_FETCH_CONCURRENCY: ${env:GITHUB_FETCH_CONCURRENCY, '5'}
     LOG_LEVEL: ${env:LOG_LEVEL, 'info'}
+    # Agiteq ProjectPulse GitHub App (optional; see README). Empty = every
+    # connection keeps using its stored token. The private key goes in as one
+    # line with literal \n sequences.
+    GITHUB_APP_ID: ${env:GITHUB_APP_ID, ''}
+    GITHUB_APP_PRIVATE_KEY: ${env:GITHUB_APP_PRIVATE_KEY, ''}
   # Uncomment if the DB is inside a VPC (typical for RDS):
   # vpc:
   #   securityGroupIds:
