@@ -19,5 +19,12 @@ module.exports = {
     baseUrl: process.env.GITHUB_API_BASE_URL || undefined,
     fetchConcurrency: Number(process.env.GITHUB_FETCH_CONCURRENCY || 5),
   },
+  // Agiteq ProjectPulse GitHub App (optional). Without these, every
+  // connection keeps using its stored personal access token.
+  githubApp: {
+    appId: process.env.GITHUB_APP_ID || '',
+    // Accepts a PEM with literal "\n" sequences, as env vars often store it.
+    privateKey: (process.env.GITHUB_APP_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+  },
   logLevel: process.env.LOG_LEVEL || 'info',
 };

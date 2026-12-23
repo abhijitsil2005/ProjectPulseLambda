@@ -1,6 +1,6 @@
 const { getConnection } = require('../repositories/githubConnectionRepository');
 const { upsertPullRequests } = require('../repositories/pullRequestRepository');
-const { createGithubClient } = require('./githubClient');
+const { createGithubClientForConnection } = require('./githubClient');
 const { fetchPullRequests } = require('./pullRequestFetchService');
 const { validateFilters } = require('../validators/filterValidator');
 const logger = require('../utils/logger');
@@ -22,7 +22,7 @@ async function syncPullRequestsForProject({ projectId, githubOwner, githubRepo, 
     throw new Error(`No active GitHub connection found for project ${projectId}`);
   }
 
-  const octokit = createGithubClient(connection.github_token);
+  const octokit = await createGithubClientForConnection(connection);
 
   logger.info('Starting PR sync', {
     projectId,
