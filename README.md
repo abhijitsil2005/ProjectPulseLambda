@@ -200,3 +200,21 @@ seeded.
   (duplicate rows) every match gets updated. If a project ever needs more
   than one linked GitHub repo, PR numbers must not collide across those
   repos — not enforced today.
+
+## Agiteq ProjectPulse GitHub App
+
+A connection can read GitHub through the Agiteq ProjectPulse GitHub App
+instead of a stored personal access token. The ProjectPulse app links each
+installation to one company only after it verifies the installing GitHub
+user (see `routes/githubAppRoutes.js` there), and marks the connected repos
+it covers in `repos.installation_id`. This service only reads that link:
+
+- A connection whose repo has a live (not removed or suspended) installation
+  uses a one-hour installation token, cached until 5 minutes before expiry.
+- Any other connection keeps using its `github_token`, exactly as before.
+- Before the ProjectPulse migration (`db/add-github-app.sql`) has run, the
+  installation lookup is skipped, so either deploy order is safe.
+
+Set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` (keep the key in Secrets
+Manager) and run `002_github_app_installations.sql`, which lets
+`github_token` be empty for connections made through the app.

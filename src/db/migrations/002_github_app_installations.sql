@@ -1,0 +1,12 @@
+-- Lets a connection be read through the Agiteq ProjectPulse GitHub App
+-- instead of a stored personal access token.
+--
+-- The ProjectPulse app (db/add-github-app.sql in the ProjectPulse repo)
+-- records each verified installation in github_installations and marks
+-- the connected repos it covers in repos.installation_id. This sync
+-- service only reads those; it never decides which company an
+-- installation belongs to.
+--
+-- A connection made through the app has no token, so github_token can now
+-- be empty. Connections that have a token keep using it.
+ALTER TABLE github_connections ALTER COLUMN github_token DROP NOT NULL;
