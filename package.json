@@ -12,6 +12,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.1197.0",
+    "@aws-sdk/client-sqs": "^3.1197.0",
     "@octokit/rest": "^20.1.1",
     "express": "^4.19.2",
     "pg": "^8.12.0",

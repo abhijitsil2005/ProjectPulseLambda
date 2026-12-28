@@ -1,4 +1,18 @@
-service: projectpulse-github-pr-sync
+# Agiteq ProjectPulse GitHub sync: sweep.
+#
+# Reads GitHub through the Agiteq ProjectPulse GitHub App and queues every
+# pull request changed in a window on the backfill queue, for the processor
+# (ProjectPulse-DBWriter-Lambda) to write. It has no database access: only
+# the processor writes to the database.
+#
+# Deploy (yours) after the processor stack, which owns the queues:
+#   export GITHUB_APP_ID=6356242
+#   export GITHUB_APP_PRIVATE_KEY_SECRET_ARN=arn:aws:secretsmanager:...:secret:projectpulse/github-app-private-key-...
+#   npx serverless deploy --stage live
+#
+# The older direct-to-database path (src/handlers/httpHandler.js and
+# jobHandler.js) is no longer deployed from here.
+service: projectpulse-github-sweep
 
 frameworkVersion: '3'
 
@@ -7,56 +21,40 @@ provider:
   runtime: nodejs20.x
   region: ${opt:region, 'us-east-1'}
   stage: ${opt:stage, 'dev'}
-  timeout: 60
   memorySize: 512
+  timeout: 900
+  logRetentionInDays: 30
   environment:
-    DB_HOST: ${env:DB_HOST}
-    DB_PORT: ${env:DB_PORT, '5432'}
-    DB_NAME: ${env:DB_NAME}
-    DB_USER: ${env:DB_USER}
-    DB_PASSWORD: ${env:DB_PASSWORD}
-    DB_SSL: ${env:DB_SSL, 'true'}
+    GITHUB_APP_ID: ${env:GITHUB_APP_ID}
+    GITHUB_APP_PRIVATE_KEY_SECRET_ARN: ${env:GITHUB_APP_PRIVATE_KEY_SECRET_ARN}
     GITHUB_API_BASE_URL: ${env:GITHUB_API_BASE_URL, ''}
-    GITHUB_FETCH_CONCURRENCY: ${env:GITHUB_FETCH_CONCURRENCY, '5'}
+    BACKFILL_QUEUE_URL: ${cf:projectpulse-github-processor-${sls:stage}.BackfillQueueUrl}
     LOG_LEVEL: ${env:LOG_LEVEL, 'info'}
-    # Agiteq ProjectPulse GitHub App (optional; see README). Empty = every
-    # connection keeps using its stored token. The private key goes in as one
-    # line with literal \n sequences.
-    GITHUB_APP_ID: ${env:GITHUB_APP_ID, ''}
-    GITHUB_APP_PRIVATE_KEY: ${env:GITHUB_APP_PRIVATE_KEY, ''}
-  # Uncomment if the DB is inside a VPC (typical for RDS):
-  # vpc:
-  #   securityGroupIds:
-  #     - sg-xxxxxxxx
-  #   subnetIds:
-  #     - subnet-xxxxxxxx
-  #     - subnet-yyyyyyyy
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action: sqs:SendMessage
+          Resource: ${cf:projectpulse-github-processor-${sls:stage}.BackfillQueueArn}
+        - Effect: Allow
+          Action: secretsmanager:GetSecretValue
+          Resource: ${env:GITHUB_APP_PRIVATE_KEY_SECRET_ARN}
 
 functions:
-  # On-demand HTTP trigger for the sync (manual invoke, or called by another
-  # ProjectPulse service) — Express app wrapped via serverless-http.
-  api:
-    handler: src/handlers/httpHandler.handler
+  sweep:
+    handler: src/sweep/handler.handler
+    # One run at a time, so two runs never read the same repos together.
+    reservedConcurrency: 1
     events:
-      - httpApi: '*'
-
-  # Background job entry point. Wire up one or both event sources once the
-  # queue/schedule are ready:
-  #  - SQS: one message per {projectId, filters} sync request
-  #  - EventBridge schedule: periodic sweep across all active connections
-  syncJob:
-    handler: src/handlers/jobHandler.handler
-    timeout: 300
-    events:
-      # - sqs:
-      #     arn: ${env:PR_SYNC_QUEUE_ARN}
-      #     batchSize: 5
-      #     functionResponseType: ReportBatchItemFailures
+      # Catch-up: pull requests changed in the last 2 hours (an overlap, so
+      # nothing falls between runs). Fixes webhooks that never arrived.
       - schedule:
           rate: rate(1 hour)
-          # On: the ProjectPulse app now creates a connection for every repo it
-          # connects through the Agiteq ProjectPulse GitHub App.
-          enabled: true
           input:
-            detail:
-              windowHours: 1
+            windowHours: 2
+      # Deep pass once a day: the last 90 days, which fills in history for
+      # repos connected since yesterday.
+      - schedule:
+          rate: cron(0 7 * * ? *)
+          input:
+            windowDays: 90
