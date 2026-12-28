@@ -1,5 +1,42 @@
 # ProjectPulseLambda
 
+## GitHub sync sweep (src/sweep)
+
+The sweep is one of three Lambdas in the Agiteq ProjectPulse GitHub sync:
+
+```
+GitHub ──webhook──▶ ingest Lambda ──▶ live queue ─┐
+                                                  ├──▶ processor ──▶ ProjectPulse database
+this sweep (hourly, daily) ──▶ backfill queue ────┘
+```
+
+It reads GitHub through the Agiteq ProjectPulse GitHub App and puts one
+message per pull request on the backfill queue. The processor
+(ProjectPulse-DBWriter-Lambda) is the only part that writes to the
+database, and it keeps only the newest version of each pull request, so a
+sweep never undoes a newer webhook.
+
+- **Hourly:** pull requests changed in the last 2 hours, for every active
+  installation and every repo it can see. Catches webhooks that never
+  arrived.
+- **Daily (07:00 UTC):** the last 90 days. Fills in history for repos
+  connected since the day before.
+- **One repo on demand:** invoke with
+  `{"windowDays": 90, "installationId": 123, "repository": "owner/repo"}`.
+
+It lists pull requests by update time (not the search API, which allows 30
+calls a minute), stops at the window's start, stops a repo when fewer than
+50 GitHub API calls are left for that installation, and stops the run a
+minute before the Lambda's 15-minute limit. One failing repo doesn't stop
+the others. The app's private key comes from Secrets Manager.
+
+Deploy after the processor stack: see `serverless.yml`.
+
+The older code under `src/handlers`, `src/controllers` and
+`src/repositories` wrote to the database directly. It's kept for reference
+but no longer deployed.
+
+
 AWS Lambda background job (Node.js + Express) that syncs GitHub pull requests
 into ProjectPulse's existing Postgres `prs` table, per project.
 
