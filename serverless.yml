@@ -10,6 +10,10 @@
 #   export GITHUB_APP_PRIVATE_KEY_SECRET_ARN=arn:aws:secretsmanager:...:secret:projectpulse/github-app-private-key-...
 #   npx serverless deploy --stage live
 #
+# jiraSweep: the Jira catch-up. Nothing schedules it here; the ingest
+# Lambda starts it when the Agiteq ProjectPulse Jira app's hourly and daily
+# triggers call, and passes the short-lived Jira token Forge sent.
+#
 # The older direct-to-database path (src/handlers/httpHandler.js and
 # jobHandler.js) is no longer deployed from here.
 service: projectpulse-github-sweep
@@ -58,3 +62,12 @@ functions:
           rate: cron(0 7 * * ? *)
           input:
             windowDays: 90
+
+  jiraSweep:
+    handler: src/sweep/jira.handler
+    timeout: 900
+    # A few sites can sweep at once; each run reads one Jira site.
+    reservedConcurrency: 3
+    # An asynchronous invoke is retried twice by Lambda on failure; once is
+    # enough, because the next hourly run covers the same window.
+    maximumRetryAttempts: 1
