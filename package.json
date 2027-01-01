@@ -9,7 +9,7 @@
     "migrate": "node src/db/migrate.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1197.0",
